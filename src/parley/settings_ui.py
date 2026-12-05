@@ -5,7 +5,8 @@
 #
 # Layout:
 #   • Top: search box (Ctrl+F to focus) that hides/shows rows across all tabs
-#   • Middle: Notebook with 4 tabs — General, Audio, Hotkeys, Post-process
+#   • Middle: Notebook with 3 tabs — General, Audio, Post-process
+#     (keybinds live in the Hub window, where they apply without a restart)
 #   • Bottom-left: Backup… / Restore… / Reset-to-defaults
 #   • Bottom-right: Save / Cancel
 #
@@ -53,7 +54,7 @@ def reset_settings_preserving_hotwords(settings_path) -> list:
 def run_settings_window():
     try:
         import tkinter as tk
-        from tkinter import ttk, messagebox, filedialog
+        from tkinter import ttk, filedialog
     except ImportError:
         logger.error("Tkinter not available")
         return
@@ -69,10 +70,6 @@ def run_settings_window():
     pal = theme.init_window(root, "Parley — Settings")
     root.geometry(f"{px(600)}x{px(680)}")
     root.minsize(px(560), px(560))
-    try:
-        root.attributes('-topmost', True)
-    except Exception:
-        pass
 
     _apply_style(root)
 
@@ -95,7 +92,6 @@ def run_settings_window():
 
     _build_general_tab(nb, cm, vars_, row_index)
     _build_audio_tab(nb, cm, vars_, row_index)
-    _build_hotkeys_tab(nb, cm, vars_, row_index)
     _build_postprocess_tab(nb, cm, vars_, row_index)
 
     sep = tk.Frame(root, bg=pal['border'], height=px(1))
@@ -106,37 +102,39 @@ def run_settings_window():
 
     def save():
         _save_all(cm, vars_)
-        messagebox.showinfo(
-            "Saved",
+        theme.dialog(
+            root, "Saved",
             "Settings saved.\n\n"
-            "• Formatting / post-processing changes apply on your next dictation.\n"
-            "• Hotkey, model, and audio-device changes take effect after you "
-            "restart Parley (tray → Restart).",
-            parent=root,
+            "Formatting and post-processing changes apply on your next "
+            "dictation. Model and audio-device changes need a restart "
+            "(tray → Restart Parley). Keybinds live in the Hub and apply "
+            "instantly.",
+            tone='ok', chip_text=theme.RESTART_NOTE,
         )
         root.destroy()
 
     def reset_defaults():
-        if not messagebox.askyesno(
-            "Reset all settings?",
-            "This will reset every setting to its default value.\n\nYour hotwords, commands, transforms, and transcript history will NOT be affected.\n\nContinue?",
-            parent=root, icon='warning',
-        ):
+        if theme.dialog(
+            root, "Reset all settings?",
+            "This will reset every setting to its default value.\n\n"
+            "Your hotwords, commands, transforms, and transcript history "
+            "will NOT be affected.",
+            buttons=('Reset', 'Cancel'), danger=True, tone='warn',
+        ) != 'Reset':
             return
         try:
             from .utils import get_user_app_data_path
             import os
             settings_path = os.path.join(get_user_app_data_path(), 'user_settings.yaml')
             reset_settings_preserving_hotwords(settings_path)
-            messagebox.showinfo(
-                "Reset complete",
-                "Settings reset to defaults (your dictionary was kept). "
-                "Restart Parley to apply.",
-                parent=root,
+            theme.dialog(
+                root, "Reset complete",
+                "Settings reset to defaults (your dictionary was kept).",
+                tone='ok', chip_text=theme.RESTART_NOTE,
             )
             root.destroy()
         except Exception as e:
-            messagebox.showerror("Reset failed", str(e), parent=root)
+            theme.dialog(root, "Reset failed", str(e), tone='error')
 
     def export_settings_action():
         target = filedialog.askdirectory(
@@ -148,11 +146,13 @@ def run_settings_window():
         try:
             from .settings_io import export_settings
             if export_settings(target) == 0:
-                messagebox.showinfo("Exported", f"Settings backed up to:\n{target}", parent=root)
+                theme.dialog(root, "Exported",
+                             f"Settings backed up to:\n{target}", tone='ok')
             else:
-                messagebox.showerror("Export failed", "See console for details.", parent=root)
+                theme.dialog(root, "Export failed",
+                             "See console for details.", tone='error')
         except Exception as e:
-            messagebox.showerror("Export failed", str(e), parent=root)
+            theme.dialog(root, "Export failed", str(e), tone='error')
 
     def import_settings_action():
         source = filedialog.askdirectory(
@@ -161,21 +161,24 @@ def run_settings_window():
         )
         if not source:
             return
-        if not messagebox.askyesno(
-            "Restore settings?",
-            f"Restore settings from:\n{source}\n\nYour current settings will be overwritten.",
-            parent=root, icon='warning',
-        ):
+        if theme.dialog(
+            root, "Restore settings?",
+            f"Restore settings from:\n{source}\n\n"
+            "Your current settings will be overwritten.",
+            buttons=('Restore', 'Cancel'), danger=True, tone='warn',
+        ) != 'Restore':
             return
         try:
             from .settings_io import import_settings
             if import_settings(source) == 0:
-                messagebox.showinfo("Restored", "Settings restored. Restart the app to apply.", parent=root)
+                theme.dialog(root, "Restored", "Settings restored.",
+                             tone='ok', chip_text=theme.RESTART_NOTE)
                 root.destroy()
             else:
-                messagebox.showerror("Restore failed", "See console for details.", parent=root)
+                theme.dialog(root, "Restore failed",
+                             "See console for details.", tone='error')
         except Exception as e:
-            messagebox.showerror("Restore failed", str(e), parent=root)
+            theme.dialog(root, "Restore failed", str(e), tone='error')
 
     left = tk.Frame(bottom, bg=pal['bg'])
     left.pack(side='left')
@@ -266,13 +269,14 @@ def _apply_style(root):
                         selectbackground=pal['selection'],
                         selectforeground=pal['fg'],
                         borderwidth=0, font=theme.font(9))
-        style.configure('TNotebook', background=pal['bg'], borderwidth=0)
+        style.configure('TNotebook', background=pal['bg'], borderwidth=0,
+                        tabmargins=[px(8), px(6), px(8), 0])
         style.configure('TNotebook.Tab', background=pal['bg'], foreground=pal['fg_dim'],
                         lightcolor=pal['bg'], darkcolor=pal['bg'],
-                        padding=[px(12), px(5)], font=theme.font(10))
+                        padding=[px(14), px(6)], font=theme.font(10))
         style.map('TNotebook.Tab',
-                  background=[('selected', pal['bg_raised'])],
-                  foreground=[('selected', pal['fg'])],
+                  background=[('selected', pal['bg_raised']), ('active', pal['bg_hover'])],
+                  foreground=[('selected', pal['fg']), ('active', pal['fg'])],
                   lightcolor=[('selected', pal['bg_raised'])])
         style.configure('TFrame', background=pal['bg'])
         style.configure('TLabel', background=pal['bg'], foreground=pal['fg'])
@@ -348,7 +352,7 @@ def _check(tab, path, label, var, row_index):
     parent = tab['inner']
     row_frame = tk.Frame(parent, bg=theme.palette()['bg'])
     row_frame.pack(fill='x', padx=px(12), pady=px(2))
-    cb = ttk.Checkbutton(row_frame, text=label, variable=var)
+    cb = theme.checkbox(row_frame, label, var)
     cb.pack(side='left', anchor='w')
     row_index[path] = {'widgets': [row_frame], 'label': label, 'tab_index': tab['tab_index']}
     return cb
@@ -412,12 +416,6 @@ def _build_general_tab(nb, cm, vars_, row_index):
     v = tk.StringVar(value=_v(cfg, 'whisper', 'language', default='auto'))
     vars_['whisper.language'] = v
     _row(tab, 'whisper.language', 'Language', lambda p: _combo(p, v, langs), row_index)
-
-    modes = ['toggle', 'push_to_talk']
-    v = tk.StringVar(value=_v(cfg, 'hotkey', 'recording_mode', default='toggle'))
-    vars_['hotkey.recording_mode'] = v
-    _row(tab, 'hotkey.recording_mode', 'Recording mode',
-         lambda p: _combo(p, v, modes), row_index)
 
     devs = ['cpu', 'cuda']
     v = tk.StringVar(value=_v(cfg, 'whisper', 'device', default='cpu'))
@@ -497,30 +495,6 @@ def _build_audio_tab(nb, cm, vars_, row_index):
     vars_['audio_feedback.enabled'] = v
     _check(tab, 'audio_feedback.enabled',
            'Audio feedback sounds (start / stop beeps)', v, row_index)
-
-
-def _build_hotkeys_tab(nb, cm, vars_, row_index):
-    import tkinter as tk
-    tab = _frame(nb, 'Hotkeys', row_index)
-    cfg = cm.config
-
-    pairs = [
-        ('hotkey.recording_hotkey', 'Record hotkey'),
-        ('hotkey.stop_key', 'Stop key'),
-        ('hotkey.auto_send_key', 'Auto-send key'),
-        ('hotkey.cancel_combination', 'Cancel'),
-        ('hotkey.command_hotkey', 'Command mode'),
-        ('hotkey.rephrase_hotkey', 'Rephrase (PTT)'),
-        ('hotkey.pause_hotkey', 'Pause all hotkeys'),
-    ]
-    for path, label in pairs:
-        parts = path.split('.')
-        v = tk.StringVar(value=str(_v(cfg, *parts, default='')))
-        vars_[path] = v
-        _row(tab, path, label, lambda p, var=v: _entry(p, var), row_index)
-
-    _footnote(tab, 'Hotkey changes take effect on next app restart. '
-                   'Format: lowercase modifiers separated by + (e.g. "ctrl+win+space").')
 
 
 def _build_postprocess_tab(nb, cm, vars_, row_index):
