@@ -15,7 +15,7 @@ Write-Host ""
 # SHA-256 here in the same commit.
 $PyAppVersion = '0.29.0'
 $PyAppUrl = "https://github.com/ofek/pyapp/releases/download/v$PyAppVersion/source.tar.gz"
-$PyAppSha256 = '533004baf6d1d46ef15abad02e98881ec92291c024182a36b57931c8d66df5f'
+$PyAppSha256 = '0533004baf6d1d46ef15abad02e98881ec92291c024182a36b57931c8d66df5f'
 
 $cargo = Get-Command cargo -ErrorAction SilentlyContinue
 if (-not $cargo) {

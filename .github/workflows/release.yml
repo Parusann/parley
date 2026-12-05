@@ -4,11 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 env:
   # Pinned pyapp release — keep in sync with pyapp-build/setup-build-env.ps1.
   PYAPP_VERSION: '0.29.0'
-  PYAPP_SHA256: '533004baf6d1d46ef15abad02e98881ec92291c024182a36b57931c8d66df5f'
+  PYAPP_SHA256: '0533004baf6d1d46ef15abad02e98881ec92291c024182a36b57931c8d66df5f'
 
 jobs:
   test:
@@ -37,6 +38,7 @@ jobs:
         with:
           python-version: '3.12'
       - id: ver
+        if: github.event_name == 'push'
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - run: pip install build
       - run: python -m build
@@ -133,9 +135,8 @@ jobs:
 
   publish-pypi:
     needs: build
-    # Skip PyPI for prerelease tags (anything with a hyphen, e.g. v1.0.1-rc1).
-    # Those are for testing the pipeline / sharing early builds, not for release.
-    if: ${{ !contains(github.ref_name, '-') }}
+    # Only stable tag pushes publish to PyPI. Manual dispatch builds artifacts.
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -149,6 +150,7 @@ jobs:
 
   github-release:
     needs: [build, build-exe]
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
